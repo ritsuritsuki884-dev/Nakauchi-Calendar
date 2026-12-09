@@ -136,7 +136,8 @@ import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase
 import {initializeFirestore,persistentLocalCache,collection,doc,setDoc,deleteDoc,updateDoc,onSnapshot,writeBatch,FieldPath} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 {
 const fbApp=initializeApp({apiKey:"AIzaSyDdzqlbv_lL6XkvxQk3TFvW3XUlU41m7Bk",authDomain:"nakauchi-calender.firebaseapp.com",projectId:"nakauchi-calender",storageBucket:"nakauchi-calender.firebasestorage.app",messagingSenderId:"549695478094",appId:"1:549695478094:web:3a79be1a70fdc7a8d3a61f"});
-let db;try{db=initializeFirestore(fbApp,{localCache:persistentLocalCache()})}catch(e){db=initializeFirestore(fbApp,{})}
+let db;try{db=initializeFirestore(fbApp,{localCache:persistentLocalCache(),experimentalForceLongPolling:true})}catch(e){db=initializeFirestore(fbApp,{experimentalForceLongPolling:true})}
+const IN_LINE=/ Line\//i.test(navigator.userAgent);
 const MEM={'エクセル班':['りつき','こうすけ','しゅんた','おうか','れいな','みな'],'ルール班':['かいと','かげ','まんたに','あおい','ここみ','つむぎ','せり','ひなの']};
 MEM['全体']=[...MEM['エクセル班'],...MEM['ルール班']];
 const GROUPS=['全体','エクセル班','ルール班'];
@@ -162,12 +163,14 @@ let S=seed();S.loading=true;
 try{const m=localStorage.getItem(KEY+'-me');if(m&&MEM['全体'].includes(m))S.me=m}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY+'-me',S.me)}catch(e){}};
 const fail=e=>{console.error(e);ui.toast='保存できませんでした。通信状況を確認してもう一度お試しください';render()};
+let pend=0;
+const track=p=>{pend++;let done=false;const t=setTimeout(()=>{if(!done){ui.warn=true;render()}},8000);p.then(()=>{done=true;clearTimeout(t);pend--;if(!pend&&ui.warn){ui.warn=false;ui.toast='保存できました';render()}},e=>{done=true;clearTimeout(t);pend--;fail(e)});return p};
 const outsTo=o=>(o||[]).map(([a,b])=>({a,b}));
 const outsFrom=o=>(o||[]).map(x=>Array.isArray(x)?x:[x.a,x.b]);
 const recTo=r=>Object.assign({},r,{outs:outsTo(r.outs)});
 const evTo=e=>({group:e.group,title:e.title,date:e.date,start:e.start,end:e.end,memo:e.memo||'',att:Object.fromEntries(Object.entries(e.att||{}).map(([n,r])=>[n,recTo(r)]))});
-const putEv=e=>setDoc(doc(db,'events',e.id),evTo(e)).catch(fail);
-const putPoll=p=>setDoc(doc(db,'polls',p.id),{group:p.group,title:p.title,dates:p.dates,start:p.start,end:p.end,deadline:p.deadline||'',ans:p.ans||{}}).catch(fail);
+const putEv=e=>track(setDoc(doc(db,'events',e.id),evTo(e)));
+const putPoll=p=>track(setDoc(doc(db,'polls',p.id),{group:p.group,title:p.title,dates:p.dates,start:p.start,end:p.end,deadline:p.deadline||'',ans:p.ans||{}}));
 const FORM=['create','attend','pollin'];
 const live=()=>{
   if(FORM.includes(ui.view))return;
@@ -234,6 +237,8 @@ V.cal=()=>{
     ${S.leader?`<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button class="btn" data-a="new" data-m="bulk">一括登録</button><button class="btn pri" data-a="new">＋ 予定を登録</button></div>`:''}</div>
   <div class="me"><span>あなた</span><select data-me aria-label="あなたの名前">${opts}</select>
     <button class="btn sm ${S.leader?'on':''}" data-a="leader" aria-pressed="${S.leader}">リーダー${S.leader?'：ON':''}</button></div>
+  ${IN_LINE?`<div class="toast" style="background:var(--todo);color:#fff">LINEの中で開いています。保存がうまくいかないことがあるので、ブラウザで開き直してください。<br><a href="${location.origin+location.pathname}?openExternalBrowser=1" style="color:#fff;font-weight:700;text-decoration:underline">Safari / Chrome で開く</a></div>`:''}
+  ${ui.warn?`<div class="toast" role="alert" style="background:var(--warn);color:#fff">まだサーバーに保存できていません（${pend}件）。電波の良い場所で、このまま画面を開いておいてください。</div>`:''}
   ${ui.toast?`<div class="toast" role="status">${esc(ui.toast)}</div>`:''}
   <div class="chips">${['すべて',...GROUPS].map(g=>{const on=g===ui.filter,c=GC[g]||'var(--ink)';return `<button class="chip" data-a="filter" data-g="${g}" style="${on?`background:${c};border-color:${c};color:${g==='すべて'?'var(--bg)':'#fff'}`:''}">${g}</button>`}).join('')}</div>
   <div class="mon"><button class="btn ghost" data-a="mon" data-s="-1" aria-label="前の月">‹</button><b>${y}年${m+1}月</b><button class="btn ghost" data-a="mon" data-s="1" aria-label="次の月">›</button></div>
@@ -404,8 +409,8 @@ const A={
   filter:b=>{ui.filter=b.dataset.g;render()},
   mon:b=>{const d=new Date(ui.y,ui.m+Number(b.dataset.s),1);ui.y=d.getFullYear();ui.m=d.getMonth();render()},
   leader:()=>{S.leader=!S.leader;render()},
-  reset:()=>{if(ui.del!=='reset'){ui.del='reset';render();return}const rb=writeBatch(db);S.events.forEach(e=>rb.delete(doc(db,'events',e.id)));S.polls.forEach(p=>rb.delete(doc(db,'polls',p.id)));rb.commit().catch(fail);S.events=[];S.polls=[];go('cal',{toast:'すべての予定を消しました'})},
-  del:b=>{const id=b.dataset.id;if(ui.del!==id){ui.del=id;render();return}S.events=S.events.filter(e=>e.id!==id);deleteDoc(doc(db,'events',id)).catch(fail);go('cal',{toast:'予定を削除しました'})},
+  reset:()=>{if(ui.del!=='reset'){ui.del='reset';render();return}const rb=writeBatch(db);S.events.forEach(e=>rb.delete(doc(db,'events',e.id)));S.polls.forEach(p=>rb.delete(doc(db,'polls',p.id)));track(rb.commit());S.events=[];S.polls=[];go('cal',{toast:'すべての予定を消しました'})},
+  del:b=>{const id=b.dataset.id;if(ui.del!==id){ui.del=id;render();return}S.events=S.events.filter(e=>e.id!==id);track(deleteDoc(doc(db,'events',id)));go('cal',{toast:'予定を削除しました'})},
   new:b=>{const d=pd(ui.sel);const g0=S.leader&&ui.filter!=='すべて'?ui.filter:groupOf(S.me);const wt0=(S.wt||{})[g0];ui.cr={mode:(b&&b.dataset.m)||'fixed',bdates:[],times:{},tm:wt0?'week':'same',wtimes:Object.assign({},wt0||{}),group:g0,title:DEFN[g0],date:ui.sel,start:'15:00',end:'18:00',memo:'',dates:[],pstart:'10:00',pend:'20:00',deadline:'',py:d.getFullYear(),pm:d.getMonth()};go('create')},
   mode:b=>{ui.cr.mode=b.dataset.v;ui.err='';render()},
   cgroup:b=>{const c=ui.cr;const wt=(S.wt||{})[b.dataset.g];c.wtimes=Object.assign({},wt||{});if(wt)c.tm='week';if(!c.title.trim()||Object.values(DEFN).includes(c.title.trim()))c.title=DEFN[b.dataset.g];c.group=b.dataset.g;render()},
@@ -420,10 +425,10 @@ const A={
       if(!c.bdates.length){ui.err='日付を1日以上選んでください';return render()}
       const base={start:c.start,end:c.end};
       const list=c.bdates.map(d=>{const w=pd(d).getDay();const t=c.tm==='each'?(c.times[d]||c.wtimes[w]||base):c.tm==='week'?(c.wtimes[w]||base):base;return Object.assign({d},t)});
-      if(c.tm==='week'){S.wt=S.wt||{};S.wt[c.group]=Object.assign({},S.wt[c.group]||{},c.wtimes);setDoc(doc(db,'settings','wt'),{[c.group]:S.wt[c.group]},{merge:true}).catch(fail)}
+      if(c.tm==='week'){S.wt=S.wt||{};S.wt[c.group]=Object.assign({},S.wt[c.group]||{},c.wtimes);track(setDoc(doc(db,'settings','wt'),{[c.group]:S.wt[c.group]},{merge:true}))}
       const bad=list.find(x=>m2(x.end)<=m2(x.start));
       if(bad){ui.err=fmt(bad.d)+'の終了時刻が開始時刻より前になっています';return render()}
-      const nb=writeBatch(db);list.forEach(x=>{const ev={id:uid(),group:c.group,title,date:x.d,start:x.start,end:x.end,memo:c.memo.trim(),att:{}};S.events.push(ev);nb.set(doc(db,'events',ev.id),evTo(ev))});nb.commit().catch(fail);
+      const nb=writeBatch(db);list.forEach(x=>{const ev={id:uid(),group:c.group,title,date:x.d,start:x.start,end:x.end,memo:c.memo.trim(),att:{}};S.events.push(ev);nb.set(doc(db,'events',ev.id),evTo(ev))});track(nb.commit());
       const d=pd(list[0].d);save();return go('cal',{sel:list[0].d,y:d.getFullYear(),m:d.getMonth(),toast:list.length+'日分の予定を登録しました'});
     }
     if(c.mode==='fixed'){
@@ -453,14 +458,14 @@ const A={
       if(a.outs.some(o=>m2(o[1])<=m2(o[0]))){ui.err='一時退出は「抜ける時刻〜戻る時刻」の順にしてください';return render()}
       if(!segs(e,rec).length){ui.err='いる時間がありません。遅刻・早退の時刻を確認してください';return render()}
     }
-    e.att[S.me]=rec;updateDoc(doc(db,'events',e.id),new FieldPath('att',S.me),recTo(rec)).catch(fail);go('status',{toast:'出欠を送信しました'});
+    e.att[S.me]=rec;track(updateDoc(doc(db,'events',e.id),new FieldPath('att',S.me),recTo(rec)));go('status',{toast:'出欠を送信しました'});
   },
   status:b=>go('status',{cur:b.dataset.id}),
   pollin:b=>{const p=S.polls.find(x=>x.id===b.dataset.id);ui.pa=JSON.parse(JSON.stringify(p.ans[S.me]||{}));go('pollin',{cur:p.id,pdi:Math.max(0,p.dates.indexOf(ui.sel))})},
   pdi:b=>{ui.pdi=+b.dataset.i;render()},
   slot:b=>{const p=S.polls.find(x=>x.id===ui.cur),d=p.dates[ui.pdi],i=+b.dataset.i,c=ui.pa[d]||[];ui.pa[d]=c.includes(i)?c.filter(x=>x!==i):[...c,i].sort((x,y)=>x-y);render()},
   slotall:b=>{const p=S.polls.find(x=>x.id===ui.cur),d=p.dates[ui.pdi],n=(m2(p.end)-m2(p.start))/60;ui.pa[d]=b.dataset.v==='1'?[...Array(n).keys()]:[];render()},
-  psave:()=>{const p=S.polls.find(x=>x.id===ui.cur);p.ans[S.me]=ui.pa;updateDoc(doc(db,'polls',p.id),new FieldPath('ans',S.me),ui.pa).catch(fail);go('cal',{toast:'行ける時間を送信しました'})},
+  psave:()=>{const p=S.polls.find(x=>x.id===ui.cur);p.ans[S.me]=ui.pa;track(updateDoc(doc(db,'polls',p.id),new FieldPath('ans',S.me),ui.pa));go('cal',{toast:'行ける時間を送信しました'})},
   tally:b=>go('tally',{cur:b.dataset.id,ts:null,tc:null}),
   tsel:b=>{ui.ts=b.dataset.k;render()},
   confirm:()=>{
@@ -469,7 +474,7 @@ const A={
     const st=t2(m2(p.start)+tc.a*60),en=t2(m2(p.start)+tc.b*60);
     const ev={id:uid(),group:p.group,title:p.title,date:tc.d,start:st,end:en,memo:'',att:{}};S.events.push(ev);
     S.polls=S.polls.filter(x=>x.id!==p.id);
-    const cb=writeBatch(db);cb.set(doc(db,'events',ev.id),evTo(ev));cb.delete(doc(db,'polls',p.id));cb.commit().catch(fail);
+    const cb=writeBatch(db);cb.set(doc(db,'events',ev.id),evTo(ev));cb.delete(doc(db,'polls',p.id));track(cb.commit());
     const d=pd(tc.d);save();go('cal',{sel:tc.d,y:d.getFullYear(),m:d.getMonth(),toast:'確定しました。カレンダーに予定として表示しています'});
   }
 };
