@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ゼミ作業カレンダー</title>
+<meta name="claude:search" content="ゼミの作業日程を共有するスマホ向けの試作アプリ。カレンダーに全体・エクセル班・ルール班の予定を色分けで表示し、リーダーが予定を登録、メンバーが遅刻・早退・一時退出を含む出欠を入力し、誰がいつまでいるかを横棒で確認できる。日時が決まっていない作業は日程調整して人数を見て確定できる。調整さんや出欠表に近いツール。">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 実務の道具。静かで迷わない
+   IDEA: ゼミ室の壁に貼る月間予定表＋出欠表
+   PICTURE: 月のカレンダーそのものが主役
+   COLOUR/TYPE: 白地と墨、班の色は緑・青・橙だけ。Noto Sans JP
+   LAYOUT: スマホ1列、下に固定ボタン */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#121417);--ink:light-dark(#1a1d23,#eef0f3);--sub:light-dark(#5b6270,#a3aab5);--line:light-dark(#e2e6ea,#2c3138);--soft:light-dark(#f4f5f7,#1b1f25);--field:light-dark(#c3cad1,#3d444e);--warn:light-dark(#9a3f10,#f2a36b);--ex:light-dark(#15803d,#3fbf6f);--ru:light-dark(#2563eb,#6b9bff);--al:light-dark(#c2410c,#f08a4b);--ext:light-dark(#dcf2e3,#183d26);--rut:light-dark(#dce6fb,#1c2d55);--alt:light-dark(#fbe3d6,#4a2516);--todo:light-dark(#f97316,#fb923c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--soft);color:var(--ink);font:16px/1.55 "Noto Sans JP","Hiragino Sans",system-ui,sans-serif;overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.wrap{max-width:480px;margin:0 auto;min-height:100dvh;background:var(--bg);display:flex;flex-direction:column}
+@media(min-width:520px){.wrap{border-inline:1px solid var(--line)}}
+.hd{padding:16px 16px 10px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.hd h1{margin:2px 0 0;font-size:24px;line-height:1.2}
+.sub{font-size:13px;color:var(--sub)}
+.btn{min-height:44px;border-radius:10px;border:1px solid var(--field);background:var(--bg);color:var(--ink);font:inherit;font-size:14px;font-weight:700;padding:0 14px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-align:center;line-height:1.3}
+.btn.pri,.btn.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.ghost{border-color:transparent;background:none;padding:0 6px}
+.btn.sm{min-height:36px;font-size:13px;padding:0 10px}
+:is(button,input,select,textarea,a):focus-visible{outline:2px solid var(--ru);outline-offset:2px}
+.me{display:flex;gap:8px;align-items:center;padding:0 16px 10px;font-size:13px;color:var(--sub)}
+.me select{flex:1}
+.chips{display:flex;gap:6px;padding:0 16px 8px;overflow-x:auto}
+.chip{flex:none;min-height:36px;border-radius:999px;border:1px solid var(--field);background:var(--bg);color:var(--ink);font:inherit;font-size:13px;font-weight:700;padding:0 13px;cursor:pointer}
+.pill{display:inline-block;font-size:12px;font-weight:700;color:#fff;padding:1px 9px;border-radius:999px;white-space:nowrap}
+.tag{font-size:12px;font-weight:700;color:var(--sub);white-space:nowrap}
+.mon{display:flex;align-items:center;justify-content:space-between;padding:0 10px}
+.mon b{font-size:16px}
+.wk,.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;padding:0 12px}
+.wk{font-size:11px;color:var(--sub);text-align:center;padding-block:2px}
+.day{height:50px;margin:2px;border-radius:9px;border:1px solid transparent;background:none;color:var(--ink);font:inherit;font-size:14px;cursor:pointer;display:flex;flex-direction:column;align-items:center;padding-top:5px;gap:4px}
+.day.today span:first-child{background:var(--ink);color:var(--bg);border-radius:999px;padding:0 6px}
+.dots{display:flex;gap:3px}.dots i{width:6px;height:6px;border-radius:3px;display:block}
+.cal>.day{height:66px;justify-content:flex-start}
+.evs{display:flex;flex-direction:column;gap:2px;width:100%;padding:0 3px}
+.evs i{display:block;font-style:normal;font-size:11px;font-weight:700;color:#fff;border-radius:4px;line-height:16px;text-align:center;white-space:nowrap;overflow:hidden}
+.evs i.more{color:var(--sub);background:none!important;line-height:13px}
+.mini .cal>.day{height:36px;justify-content:center}
+.legend{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 14px;font-size:11px;color:var(--sub);padding:8px 12px 0}
+.legend span{display:flex;align-items:center;gap:5px}.sw{width:16px;height:12px;border-radius:3px;display:inline-block}
+.panel{background:var(--soft);border-top:1px solid var(--line);margin-top:12px;padding:14px 16px 28px;flex:1;display:flex;flex-direction:column;gap:10px}
+.card{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:4px}
+.card.poll{border-style:dashed;border-width:1.5px}
+.card h3{margin:0;font-size:16px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.row2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:6px}
+.mine{font-size:13px}
+.warn{color:var(--warn);font-weight:700}
+.toast{margin:0 16px 10px;background:var(--ink);color:var(--bg);border-radius:10px;padding:10px 12px;font-size:14px;animation:in .25s ease}
+@keyframes in{from{opacity:0;transform:translateY(-4px)}}
+.note{font-size:12px;color:var(--sub);text-align:center;padding:6px 16px 0}
+.linkbtn{background:none;border:0;color:var(--sub);font:inherit;font-size:12px;text-decoration:underline;cursor:pointer;min-height:36px}
+</style>
+<style>
+.top{padding:12px 16px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:4px}
+.top h1{margin:0;font-size:22px;line-height:1.3}
+.back{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;min-height:48px;padding:0 18px 0 12px;margin-bottom:4px;border:1px solid var(--field);border-radius:12px;background:var(--bg);color:var(--ink);font:inherit;font-size:16px;font-weight:700;cursor:pointer}
+.back span{font-size:24px;line-height:1;margin-top:-2px}
+.top{position:sticky;top:0;z-index:5;background:var(--bg)}
+.body{padding:14px 16px 20px;display:flex;flex-direction:column;gap:16px;flex:1}
+.f{display:flex;flex-direction:column;gap:6px}
+.l{font-size:13px;font-weight:700}
+input,select,textarea{font:inherit;font-size:16px;min-height:44px;border:1px solid var(--field);border-radius:10px;padding:0 10px;background:var(--bg);color:var(--ink);width:100%}
+textarea{padding:10px;min-height:68px;resize:vertical}
+.seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;background:var(--soft);border-radius:12px;padding:4px}
+.seg button{min-height:44px;border:0;border-radius:9px;background:none;color:var(--sub);font:inherit;font-size:15px;cursor:pointer}
+.seg button.on{background:var(--bg);color:var(--ink);font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tr{display:flex;align-items:center;gap:8px}.tr select{flex:1}
+.foot{position:sticky;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:12px 16px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:6px}
+.foot .btn{width:100%;min-height:52px;font-size:16px}
+.err{color:var(--warn);font-size:13px;font-weight:700}
+.check{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px;font-weight:700;cursor:pointer}
+.check input{width:22px;height:22px;min-height:0;margin:0;accent-color:var(--ink)}
+.mini .day{gap:1px}
+.wkb{min-height:36px;border:1px solid var(--line);border-radius:8px;background:var(--soft);color:var(--ink);font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.mini{border:1px solid var(--line);border-radius:12px;padding:8px}
+.mini .cal,.mini .wk{padding:0}
+.mini .day{height:36px;padding-top:0;justify-content:center}
+.opt{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.opt>.btn{flex:0 0 112px}
+.opt>.tr{flex:1 1 180px}
+.stay{background:var(--soft);border-radius:10px;padding:10px 12px;font-size:14px}
+.slots{display:flex;flex-direction:column;gap:5px}
+.slot{min-height:44px;border-radius:9px;border:1px solid var(--field);background:var(--bg);color:var(--ink);font:inherit;font-size:15px;display:flex;justify-content:space-between;align-items:center;padding:0 14px;cursor:pointer}
+.slot.on{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
+.tabs{display:flex;gap:6px;overflow-x:auto}
+.tabs .btn{flex:1 0 96px;flex-direction:column;gap:0;min-height:52px}
+.tabs .btn small{font-weight:400;font-size:11px}
+</style>
+<style>
+.sum{display:flex;flex-wrap:wrap;gap:6px}
+.sum span{background:var(--soft);border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700}
+.gantt{display:flex;flex-direction:column;gap:6px}
+.gr{display:grid;grid-template-columns:72px minmax(0,1fr);gap:8px;align-items:center}
+.gname{font-size:13px;font-weight:700;overflow-wrap:anywhere}
+.track{position:relative;height:26px;border-radius:6px;background:var(--soft)}
+.track i{position:absolute;top:4px;bottom:4px;border-radius:5px}
+.track b{position:absolute;top:0;bottom:0;width:1px;background:var(--line)}
+.gnote{grid-column:2;font-size:12px;color:var(--sub);margin-top:-4px}
+.axis{position:relative;height:16px;font-size:11px;color:var(--sub)}
+.axis span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.cnt{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:4px}
+.cnt div{border-radius:8px;padding:5px 0;text-align:center;font-size:11px;line-height:1.3}
+.cnt b{display:block;font-size:15px}
+.heat{overflow-x:auto}
+.hg{display:grid;gap:3px}
+.hg .h{font-size:11px;color:var(--sub);text-align:right;padding-right:4px;align-self:center}
+.hg .c{min-height:34px;border-radius:6px;border:1px solid var(--line);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.hg .c.sel{outline:2px solid var(--ink);outline-offset:1px}
+.hg .d{font-size:12px;font-weight:700;text-align:center;line-height:1.3}
+.who{border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:14px;display:flex;flex-direction:column;gap:4px}
+.who div{display:grid;grid-template-columns:5em 1fr;gap:6px}
+.best{background:var(--soft);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
+.best b{font-size:16px}
+.empty{font-size:14px;color:var(--sub);padding:8px 0}
+</style>
+
+<div class="wrap" id="app"><p class="note" style="padding:40px 16px">読み込み中…</p></div>
+
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {initializeFirestore,persistentLocalCache,collection,doc,setDoc,deleteDoc,updateDoc,onSnapshot,writeBatch,FieldPath} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+{
+const fbApp=initializeApp({apiKey:"AIzaSyDdzqlbv_lL6XkvxQk3TFvW3XUlU41m7Bk",authDomain:"nakauchi-calender.firebaseapp.com",projectId:"nakauchi-calender",storageBucket:"nakauchi-calender.firebasestorage.app",messagingSenderId:"549695478094",appId:"1:549695478094:web:3a79be1a70fdc7a8d3a61f"});
+let db;try{db=initializeFirestore(fbApp,{localCache:persistentLocalCache()})}catch(e){db=initializeFirestore(fbApp,{})}
+const MEM={'エクセル班':['りつき','こうすけ','しゅんた','おうか','れいな','みな'],'ルール班':['かいと','かげ','まんたに','あおい','ここみ','つむぎ','せり','ひなの']};
+MEM['全体']=[...MEM['エクセル班'],...MEM['ルール班']];
+const GROUPS=['全体','エクセル班','ルール班'];
+const GC={'全体':'var(--al)','エクセル班':'var(--ex)','ルール班':'var(--ru)'};
+const GT={'全体':'var(--alt)','エクセル班':'var(--ext)','ルール班':'var(--rut)'};
+const KEY='zemi-cal-v2';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const m2=t=>{const[a,b]=String(t).split(':').map(Number);return a*60+b};
+const t2=m=>Math.floor(m/60)+':'+String(m%60).padStart(2,'0');
+const pad=n=>String(n).padStart(2,'0');
+const ds=(y,m,d)=>y+'-'+pad(m+1)+'-'+pad(d);
+const pd=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const WD='日月火水木金土';
+const fmt=s=>{const d=pd(s);return (d.getMonth()+1)+'/'+d.getDate()+'（'+WD[d.getDay()]+'）'};
+const nowD=new Date();const TODAY=ds(nowD.getFullYear(),nowD.getMonth(),nowD.getDate());
+const uid=()=>Math.random().toString(36).slice(2,9);
+const DEFN={'全体':'全体','エクセル班':'エクセル','ルール班':'ルール'};
+const groupOf=n=>MEM['エクセル班'].includes(n)?'エクセル班':'ルール班';
+const isMem=(g,n)=>MEM[g].includes(n);
+
+function seed(){return {me:'かげ',leader:false,events:[],polls:[]}}
+let S=seed();S.loading=true;
+try{const m=localStorage.getItem(KEY+'-me');if(m&&MEM['全体'].includes(m))S.me=m}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY+'-me',S.me)}catch(e){}};
+const fail=e=>{console.error(e);ui.toast='保存できませんでした。通信状況を確認してもう一度お試しください';render()};
+const outsTo=o=>(o||[]).map(([a,b])=>({a,b}));
+const outsFrom=o=>(o||[]).map(x=>Array.isArray(x)?x:[x.a,x.b]);
+const recTo=r=>Object.assign({},r,{outs:outsTo(r.outs)});
+const evTo=e=>({group:e.group,title:e.title,date:e.date,start:e.start,end:e.end,memo:e.memo||'',att:Object.fromEntries(Object.entries(e.att||{}).map(([n,r])=>[n,recTo(r)]))});
+const putEv=e=>setDoc(doc(db,'events',e.id),evTo(e)).catch(fail);
+const putPoll=p=>setDoc(doc(db,'polls',p.id),{group:p.group,title:p.title,dates:p.dates,start:p.start,end:p.end,deadline:p.deadline||'',ans:p.ans||{}}).catch(fail);
+const FORM=['create','attend','pollin'];
+const live=()=>{
+  if(FORM.includes(ui.view))return;
+  if(ui.view==='status'&&!S.events.find(x=>x.id===ui.cur))return go('cal');
+  if(ui.view==='tally'&&!S.polls.find(x=>x.id===ui.cur))return go('cal');
+  render();
+};
+let got=0;
+onSnapshot(collection(db,'events'),snap=>{S.events=snap.docs.map(d=>{const v=d.data();return Object.assign({id:d.id},v,{att:Object.fromEntries(Object.entries(v.att||{}).map(([n,r])=>[n,Object.assign({},r,{outs:outsFrom(r.outs)})]))})});got|=1;if(got===3)S.loading=false;live()},fail);
+onSnapshot(collection(db,'polls'),snap=>{S.polls=snap.docs.map(d=>Object.assign({id:d.id,ans:{}},d.data()));got|=2;if(got===3)S.loading=false;live()},fail);
+onSnapshot(doc(db,'settings','wt'),d=>{S.wt=d.exists()?d.data():{};},()=>{});
+
+const start=pd(TODAY<'2026-12-01'?'2026-12-01':TODAY);
+const ui={view:'cal',y:start.getFullYear(),m:start.getMonth(),sel:TODAY,filter:'すべて',cur:null,toast:'',err:'',del:null};
+const app=document.getElementById('app');
+let lastView='';
+function render(){
+  app.innerHTML=V[ui.view]();
+  if(ui.view!==lastView){try{window.scrollTo(0,0)}catch(e){}lastView=ui.view}
+  ui.toast='';
+}
+const go=(v,extra)=>{Object.assign(ui,{view:v,err:'',del:null},extra||{});render()};
+
+const visible=x=>ui.filter==='すべて'||x.group===ui.filter;
+const pill=g=>`<span class="pill" style="background:${GC[g]}">${esc(g)}</span>`;
+const timeOpts=(from,to,step,sel)=>{let h='';for(let t=m2(from);t<=m2(to);t+=step)h+=`<option${t2(t)===sel?' selected':''}>${t2(t)}</option>`;return h};
+
+function segs(e,r){
+  if(!r||r.st==='欠席')return [];
+  let s=[[r.late?m2(r.late):m2(e.start),r.early?m2(r.early):m2(e.end)]];
+  for(const [x0,y0] of (r.outs||[])){const x=m2(x0),y=m2(y0);s=s.flatMap(([a,b])=>y<=a||x>=b?[[a,b]]:[[a,Math.min(x,b)],[Math.max(y,a),b]])}
+  return s.filter(([a,b])=>b>a);
+}
+function describe(e,r){
+  if(!r)return '未回答';
+  if(r.st==='欠席')return '欠席'+(r.memo?'　理由：'+r.memo:'');
+  const p=[];
+  if(r.late)p.push('遅刻 '+r.late+'到着');
+  if(r.early)p.push('早退 '+r.early+'退出');
+  for(const [a,b] of r.outs||[])p.push('一時退出 '+a+'〜'+b);
+  return (p.length?p.join('・'):'参加 '+e.start+'〜'+e.end)+(r.memo?'　理由：'+r.memo:'');
+}
+
+const V={};
+V.cal=()=>{
+  const y=ui.y,m=ui.m,first=new Date(y,m,1).getDay(),n=new Date(y,m+1,0).getDate();
+  let cells='';
+  for(let i=0;i<first;i++)cells+='<div></div>';
+  for(let d=1;d<=n;d++){
+    const k=ds(y,m,d);
+    const ev=S.events.filter(e=>e.date===k&&visible(e)),ps=S.polls.filter(p=>p.dates.includes(k)&&visible(p));
+    let bg='none',bd='transparent';
+    if(ps.length===1){bg=GT[ps[0].group];bd='dashed '+GC[ps[0].group]}
+    else if(ps.length>1){const w=100/ps.length;bg='linear-gradient(90deg,'+ps.map((p,i)=>`${GT[p.group]} ${i*w}% ${(i+1)*w}%`).join(',')+')';bd='dashed var(--sub)'}
+    const sel=k===ui.sel,todo=k>=TODAY&&ev.some(e=>isMem(e.group,S.me)&&!e.att[S.me]);
+    const dots=ev.slice(0,2).map(e=>`<i style="background:${GC[e.group]}">${e.start}</i>`).join('')+(ev.length>2?`<i class="more">他${ev.length-2}</i>`:'');
+    cells+=`<button class="day${k===TODAY?' today':''}" data-a="pick" data-d="${k}" aria-label="${m+1}月${d}日${todo?' 出欠未入力あり':''}${ps.length?' 日程調整中':''}${ev.length?' 予定'+ev.length+'件':''}" style="background:${bg};border:${sel?'2px solid var(--ink)':(bd==='transparent'?'1px solid transparent':'1.5px '+bd)};font-weight:${sel?700:400};${todo?'box-shadow:0 0 0 2.5px var(--todo)':''}"><span>${d}</span><span class="evs">${dots}</span></button>`;
+  }
+  const evs=S.events.filter(e=>e.date===ui.sel&&visible(e)).sort((a,b)=>m2(a.start)-m2(b.start));
+  const pls=S.polls.filter(p=>p.dates.includes(ui.sel)&&visible(p));
+  const opts=GROUPS.slice(1).map(g=>`<optgroup label="${g}">${MEM[g].map(x=>`<option${x===S.me?' selected':''}>${x}</option>`).join('')}</optgroup>`).join('');
+  return `
+  <div class="hd"><div><div class="sub">中内ゼミ</div><h1>作業カレンダー</h1></div>
+    ${S.leader?`<div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><button class="btn" data-a="new" data-m="bulk">一括登録</button><button class="btn pri" data-a="new">＋ 予定を登録</button></div>`:''}</div>
+  <div class="me"><span>あなた</span><select data-me aria-label="あなたの名前">${opts}</select>
+    <button class="btn sm ${S.leader?'on':''}" data-a="leader" aria-pressed="${S.leader}">リーダー${S.leader?'：ON':''}</button></div>
+  ${ui.toast?`<div class="toast" role="status">${esc(ui.toast)}</div>`:''}
+  <div class="chips">${['すべて',...GROUPS].map(g=>{const on=g===ui.filter,c=GC[g]||'var(--ink)';return `<button class="chip" data-a="filter" data-g="${g}" style="${on?`background:${c};border-color:${c};color:${g==='すべて'?'var(--bg)':'#fff'}`:''}">${g}</button>`}).join('')}</div>
+  <div class="mon"><button class="btn ghost" data-a="mon" data-s="-1" aria-label="前の月">‹</button><b>${y}年${m+1}月</b><button class="btn ghost" data-a="mon" data-s="1" aria-label="次の月">›</button></div>
+  <div class="wk">${[...WD].map(w=>`<div>${w}</div>`).join('')}</div>
+  <div class="cal">${cells}</div>
+  <div class="legend"><span><i class="evs" style="width:auto;padding:0"><i style="background:var(--ru);padding:0 4px">15:00</i></i>確定した予定（開始時刻）</span><span><i class="sw" style="box-shadow:0 0 0 2px var(--todo)"></i>出欠が未入力</span><span><i class="sw" style="background:var(--ext);border:1px dashed var(--ex)"></i>日程調整中</span><span><i class="sw" style="background:linear-gradient(90deg,var(--ext) 50%,var(--rut) 50%);border:1px dashed var(--sub)"></i>2つの班が調整中</span></div>
+  <div class="panel">
+    <div class="row"><b>${fmt(ui.sel)}</b>${S.leader?`<button class="btn sm" data-a="new">＋ この日に登録</button>`:''}</div>
+    ${S.loading?'<div class="empty">読み込み中…</div>':!evs.length&&!pls.length?'<div class="empty">この日の予定・日程調整はありません</div>':''}
+    ${evs.map(evCard).join('')}${pls.map(pollCard).join('')}
+    <p class="note">入力した内容は、ゼミのみんなの画面にすぐ反映されます。<br><button class="linkbtn" data-a="reset">${ui.del==='reset'?'もう一度押すとすべての予定と日程調整を消します':'すべての予定を消す'}</button></p>
+  </div>`;
+};
+function evCard(e){
+  const mem=MEM[e.group],ans=mem.filter(n=>e.att[n]).length,mine=isMem(e.group,S.me),r=e.att[S.me];
+  const todo=mine&&!r&&e.date>=TODAY;
+  return `<div class="card"${todo?' style="border:2px solid var(--todo)"':''}><div class="row"><span>${pill(e.group)} <span class="tag">確定</span>${todo?' <span class="tag" style="color:var(--todo)">未入力</span>':''}</span><span class="tag">出欠 ${ans}/${mem.length}人</span></div>
+  <h3>${esc(e.title)}</h3><div class="sub">${e.start}〜${e.end}${e.memo?'・'+esc(e.memo):''}</div>
+  ${mine?`<div class="mine">あなた：${r?esc(describe(e,r)):'<span class="warn">未回答</span>'}</div>`:''}
+  <div class="row2">${mine?`<button class="btn pri" data-a="attend" data-id="${e.id}">${r?'出欠を修正':'出欠を入力'}</button>`:''}<button class="btn" data-a="status" data-id="${e.id}"${mine?'':' style="grid-column:1/-1"'}>参加状況を見る</button></div>
+  ${S.leader?`<button class="linkbtn" data-a="del" data-id="${e.id}">${ui.del===e.id?'もう一度押すと削除します':'この予定を削除'}</button>`:''}</div>`;
+}
+function pollCard(p){
+  const mem=MEM[p.group],ans=mem.filter(n=>p.ans[n]).length,mine=isMem(p.group,S.me);
+  return `<div class="card poll" style="border-color:${GC[p.group]}"><div class="row"><span>${pill(p.group)} <span class="tag">日程調整中</span></span><span class="tag">回答 ${ans}/${mem.length}人</span></div>
+  <h3>${esc(p.title)}</h3><div class="sub">候補 ${p.dates.map(fmt).join('・')}<br>${p.start}〜${p.end}の中で${p.deadline?'・締切 '+fmt(p.deadline):''}</div>
+  ${mine?`<div class="mine">あなた：${p.ans[S.me]?'回答済み':'<span class="warn">未回答</span>'}</div>`:''}
+  <div class="row2">${mine?`<button class="btn pri" data-a="pollin" data-id="${p.id}">行ける時間を入力</button>`:''}<button class="btn" data-a="tally" data-id="${p.id}"${mine?'':' style="grid-column:1/-1"'}>集計を見る</button></div></div>`;
+}
+const top=(g,tag,title,sub)=>`<div class="top"><button class="back" data-a="home"><span aria-hidden="true">‹</span>カレンダーに戻る</button><span>${g?pill(g):''} <span class="tag">${tag}</span></span><h1>${esc(title)}</h1>${sub?`<div class="sub">${sub}</div>`:''}</div>`;
+
+V.create=()=>{
+  const c=ui.cr;
+  const mini=c.mode==='fixed'?'':miniCal(c,c.mode==='bulk'?'bdates':'dates');
+  return `${top('','リーダー用',{fixed:'予定を登録',bulk:'予定を一括登録',poll:'日程調整を作る'}[c.mode],'')}
+  <div class="body">
+    <div class="f"><div class="seg" style="grid-template-columns:repeat(3,minmax(0,1fr))">${[['fixed','予定を登録'],['bulk','一括登録'],['poll','日程調整']].map(([k,l])=>`<button class="${c.mode===k?'on':''}" data-a="mode" data-v="${k}">${l}</button>`).join('')}</div>
+      <div class="sub">${{fixed:'日時が決まっている作業はこちら（ふだんはこれ）',bulk:'同じ作業を何日分かまとめて登録します',poll:'日時がまだ決まっていないときだけ。候補日がカレンダーで色付きになります'}[c.mode]}</div></div>
+    <div class="f"><span class="l">対象</span><div class="g3">${GROUPS.map(g=>`<button class="btn" data-a="cgroup" data-g="${g}" style="${c.group===g?`background:${GC[g]};border-color:${GC[g]};color:#fff`:''}">${g}</button>`).join('')}</div></div>
+    <div class="f"><label class="l" for="ct">作業名</label><div class="tr"><input id="ct" data-f="cr.title" value="${esc(c.title)}" placeholder="作業名を入力"><button class="btn" data-a="clrtitle" aria-label="作業名を消す" style="flex:none">消す</button></div></div>
+    ${c.mode==='bulk'?bulkForm(c,mini):c.mode==='fixed'?`
+    <div class="f"><label class="l" for="cd">日付</label><input id="cd" type="date" data-f="cr.date" value="${c.date}"></div>
+    <div class="f"><span class="l">時間</span><div class="tr"><select data-f="cr.start" aria-label="開始">${timeOpts('7:00','23:00',30,c.start)}</select>〜<select data-f="cr.end" aria-label="終了">${timeOpts('7:00','23:00',30,c.end)}</select></div></div>
+    <div class="f"><label class="l" for="cm">メモ（任意）</label><textarea id="cm" data-f="cr.memo" placeholder="場所・持ち物など">${esc(c.memo)}</textarea></div>`:`
+    <div class="f"><div class="row"><span class="l">候補日（タップで複数選択）</span><span class="tag">${c.dates.length}日</span></div>${mini}</div>
+    <div class="f"><span class="l">時間の範囲（この中で行ける時間を聞く）</span><div class="tr"><select data-f="cr.pstart" aria-label="範囲の開始">${timeOpts('7:00','23:00',60,c.pstart)}</select>〜<select data-f="cr.pend" aria-label="範囲の終了">${timeOpts('7:00','23:00',60,c.pend)}</select></div></div>
+    <div class="f"><label class="l" for="cdl">回答の締め切り（任意）</label><input id="cdl" type="date" data-f="cr.deadline" value="${c.deadline}"></div>`}
+  </div>
+  <div class="foot">${ui.err?`<div class="err" role="alert">${esc(ui.err)}</div>`:''}<button class="btn pri" data-a="csave">${c.mode==='bulk'?(c.bdates.length?c.bdates.length+'日分をまとめて登録':'日付を選んでください'):c.mode==='fixed'?'カレンダーに登録':'日程調整を作成'}</button></div>`;
+};
+
+function miniCal(c,key){
+  const first=new Date(c.py,c.pm,1).getDay(),n=new Date(c.py,c.pm+1,0).getDate();let cells='';
+  for(let i=0;i<first;i++)cells+='<div></div>';
+  for(let d=1;d<=n;d++){const k=ds(c.py,c.pm,d),on=c[key].includes(k),has=S.events.some(e=>e.date===k&&e.group===c.group);cells+=`<button class="day" data-a="pdate" data-k="${key}" data-d="${k}" aria-pressed="${on}" style="${on?`background:${GC[c.group]};color:#fff;font-weight:700`:''}"><span>${d}</span><span class="dots">${has&&!on?`<i style="background:${GC[c.group]}"></i>`:''}</span></button>`}
+  return `<div class="mini"><div class="mon"><button class="btn ghost" data-a="pmon" data-s="-1" aria-label="前の月">‹</button><b>${c.py}年${c.pm+1}月</b><button class="btn ghost" data-a="pmon" data-s="1" aria-label="次の月">›</button></div><div class="wk">${[...WD].map((w,i)=>`<button class="wkb" data-a="wkpick" data-k="${key}" data-w="${i}" aria-label="${w}曜日をまとめて選ぶ">${w}</button>`).join('')}</div><div class="cal">${cells}</div></div>`;
+}
+function bulkForm(c,mini){
+  const sel2=(attr,t,lab)=>`<select ${attr} data-p="start" aria-label="${lab}の開始">${timeOpts('7:00','23:00',30,t.start)}</select>〜<select ${attr} data-p="end" aria-label="${lab}の終了">${timeOpts('7:00','23:00',30,t.end)}</select>`;
+  const base={start:c.start,end:c.end};
+  let detail='';
+  if(c.tm==='week'){
+    const ws=[1,2,3,4,5,6,0].filter(w=>c.bdates.some(d=>pd(d).getDay()===w));
+    detail=ws.length?ws.map(w=>{const k=c.bdates.filter(d=>pd(d).getDay()===w).length;return `<div class="tr"><span style="flex:0 0 5.2em;font-weight:700">${WD[w]}曜<small class="sub"> ${k}日</small></span>${sel2(`data-wt="${w}"`,c.wtimes[w]||base,WD[w]+'曜')}</div>`}).join(''):'<div class="sub">先に日付を選んでください</div>';
+  }else if(c.tm==='each'){
+    detail=c.bdates.length?c.bdates.map(d=>`<div class="tr"><span style="flex:0 0 6.6em;font-weight:700">${fmt(d)}</span>${sel2(`data-bt="${d}"`,c.times[d]||c.wtimes[pd(d).getDay()]||base,fmt(d))}</div>`).join(''):'<div class="sub">先に日付を選んでください</div>';
+  }
+  return `<div class="f"><div class="row"><span class="l">日付（タップで複数選択）</span><span class="tag">${c.bdates.length}日選択中</span></div>${mini}<span class="sub">曜日を押すと、その月の同じ曜日（今日以降）をまとめて選べます。点の付いた日は、この班の予定がすでにある日です</span></div>
+  <div class="f"><span class="l">時間の決め方</span>
+    <div class="seg" style="grid-template-columns:repeat(3,minmax(0,1fr))">${[['same','全部同じ'],['week','曜日ごと'],['each','日ごと']].map(([k,l])=>`<button class="${c.tm===k?'on':''}" data-a="tm" data-v="${k}">${l}</button>`).join('')}</div>
+    ${c.tm==='same'?`<div class="tr">${sel2('data-f-time',base,'共通')}</div>`:''}
+    ${detail?`<div class="f" style="gap:8px;background:var(--soft);border-radius:12px;padding:10px">${detail}</div>`:''}
+    ${c.tm==='week'?'<span class="sub">曜日ごとの時間は覚えておき、次の一括登録で最初から入ります</span>':''}</div>
+  <div class="f"><label class="l" for="cm">メモ（任意・すべての予定に入ります）</label><textarea id="cm" data-f="cr.memo" placeholder="場所・持ち物など">${esc(c.memo)}</textarea></div>`;
+}
+
+V.attend=()=>{
+  const e=S.events.find(x=>x.id===ui.cur),a=ui.ad;
+  const rec=a.st==='参加'?{st:'参加',late:a.lateOn?a.late:'',early:a.earlyOn?a.early:'',outs:a.outs}:{st:'欠席'};
+  const sg=segs(e,rec);
+  const opt=(on,key,label,inner)=>`<div class="opt"><button class="btn ${on?'on':''}" data-a="tog" data-k="${key}" aria-pressed="${on}">${on?'✓':'＋'} ${label}</button>${on?`<div class="tr">${inner}</div>`:''}</div>`;
+  return `${top(e.group,'確定',e.title,fmt(e.date)+' '+e.start+'〜'+e.end+(e.memo?'・'+esc(e.memo):''))}
+  <div class="body">
+    <div class="tr"><span class="l">回答者</span><b>${esc(S.me)}</b><span class="sub">（変更はカレンダー上部の「あなた」から）</span></div>
+    <div class="f"><span class="l">出欠</span><div class="row2" style="margin:0"><button class="btn ${a.st==='参加'?'on':''}" style="min-height:52px;font-size:16px" data-a="st" data-v="参加">参加</button><button class="btn ${a.st==='欠席'?'on':''}" style="min-height:52px;font-size:16px" data-a="st" data-v="欠席">欠席</button></div></div>
+    ${a.st==='参加'?`<div class="f"><span class="l">途中から来る・途中で抜ける場合</span><span class="sub">あてはまるものをすべて選んでください（遅刻と早退の両方もOK）</span>
+      ${opt(a.lateOn,'lateOn','遅刻',`<span class="sub">到着</span><select data-f="ad.late" aria-label="到着時刻">${timeOpts(e.start,e.end,30,a.late)}</select>`)}
+      ${opt(a.earlyOn,'earlyOn','早退',`<span class="sub">退出</span><select data-f="ad.early" aria-label="退出時刻">${timeOpts(e.start,e.end,30,a.early)}</select>`)}
+      ${a.outs.map((o,i)=>`<div class="opt"><button class="btn on" data-a="rmout" data-i="${i}" aria-label="一時退出${i+1}を削除">✓ 一時退出</button><div class="tr"><select data-out="${i}" data-p="0" aria-label="抜ける時刻">${timeOpts(e.start,e.end,30,o[0])}</select>〜<select data-out="${i}" data-p="1" aria-label="戻る時刻">${timeOpts(e.start,e.end,30,o[1])}</select></div></div>`).join('')}
+      <button class="btn" data-a="addout" style="align-self:flex-start">＋ 一時退出${a.outs.length?'をもう1つ追加':''}</button>
+      <div class="stay"><b>いる時間：</b>${sg.length?sg.map(([x,y])=>t2(x)+'〜'+t2(y)).join('、'):'<span class="warn">いる時間がありません。時刻を確認してください</span>'}</div></div>`:''}
+    <div class="f"><label class="l" for="am">${a.st==='欠席'?'欠席の理由':(a.lateOn||a.earlyOn||a.outs.length)?'遅刻・早退・一時退出の理由':'メモ'}（任意・参加状況に表示されます）</label><textarea id="am" data-f="ad.memo" placeholder="${a.st==='欠席'?'例：バイト、授業など':'例：授業が15:10まで'}">${esc(a.memo)}</textarea></div>
+  </div>
+  <div class="foot">${ui.err?`<div class="err" role="alert">${esc(ui.err)}</div>`:''}<button class="btn pri" data-a="asave">送信</button></div>`;
+};
+
+V.status=()=>{
+  const e=S.events.find(x=>x.id===ui.cur),mem=MEM[e.group],s0=m2(e.start),s1=m2(e.end),dur=s1-s0;
+  const rs=mem.map(n=>[n,e.att[n]]);
+  const c=k=>rs.filter(([,r])=>r&&k(r)).length;
+  const sum=[['参加',c(r=>r.st==='参加')],['遅刻',c(r=>r.st==='参加'&&r.late)],['早退',c(r=>r.st==='参加'&&r.early)],['一時退出',c(r=>r.st==='参加'&&r.outs&&r.outs.length)],['欠席',c(r=>r.st==='欠席')],['未回答',rs.filter(([,r])=>!r).length]];
+  const pct=t=>((t-s0)/dur*100)+'%';
+  let ticks='',axis='';
+  for(let t=Math.ceil(s0/60)*60;t<=s1;t+=60){ticks+=`<b style="left:${pct(t)}"></b>`;axis+=`<span style="left:${pct(t)}">${t/60}時</span>`}
+  const rows=rs.map(([n,r])=>{const sg=segs(e,r);return `<div class="gr"><div class="gname">${esc(n)}${n===S.me?'<br><span class="tag">あなた</span>':''}</div><div class="track">${ticks}${sg.map(([a,b])=>`<i style="left:${pct(a)};width:${(b-a)/dur*100}%;background:${GC[e.group]}"></i>`).join('')}</div><div class="gnote${!r||r.st==='欠席'?' warn':''}">${esc(describe(e,r))}</div></div>`}).join('');
+  let cnt='';
+  for(let t=s0;t<s1;t+=30){const n=rs.filter(([,r])=>segs(e,r).some(([a,b])=>a<=t&&b>=t+30)).length,p=Math.round(n/mem.length*100);cnt+=`<div style="background:color-mix(in srgb,${GC[e.group]} ${p}%,var(--bg));color:${p>=55?'#fff':'var(--ink)'};border:1px solid var(--line)">${t2(t)}<b>${n}人</b></div>`}
+  const mine=isMem(e.group,S.me);
+  return `${top(e.group,'確定',e.title,fmt(e.date)+' '+e.start+'〜'+e.end+(e.memo?'・'+esc(e.memo):''))}
+  ${ui.toast?`<div class="toast" role="status" style="margin-top:10px">${esc(ui.toast)}</div>`:''}
+  <div class="body">
+    ${mine?`<div class="best" style="flex-direction:row;align-items:center;justify-content:space-between;gap:10px"><div><span class="tag">あなた（${esc(S.me)}）</span><div class="mine">${e.att[S.me]?esc(describe(e,e.att[S.me])):'<span class="warn">まだ入力していません</span>'}</div></div><button class="btn ${e.att[S.me]?'':'pri'}" style="flex:none" data-a="attend" data-id="${e.id}">${e.att[S.me]?'修正する':'行く時間を入力'}</button></div>`:`<div class="sub">この予定は${esc(e.group)}のメンバーが入力します（いまの「あなた」：${esc(S.me)}）</div>`}
+    <div class="sum">${sum.map(([k,v])=>`<span${k==='未回答'&&v?' class="warn"':''}>${k} ${v}</span>`).join('')}</div>
+    <div class="gantt"><div class="gr"><div></div><div class="axis">${axis}</div></div>${rows}</div>
+    <div class="f"><span class="l">欠席・遅刻・早退などの理由</span>${(()=>{const L=rs.filter(([,r])=>r&&(r.st==='欠席'||r.late||r.early||(r.outs&&r.outs.length)||r.memo));return L.length?`<div class="who">${L.map(([n,r])=>`<div><span><b>${esc(n)}</b></span><span>${esc(r.st==='欠席'?'欠席':[r.late&&'遅刻',r.early&&'早退',r.outs&&r.outs.length&&'一時退出'].filter(Boolean).join('・')||'参加')}<br><span class="${r.memo?'':'sub'}">${r.memo?esc(r.memo):'理由の記入なし'}</span></span></div>`).join('')}</div>`:'<div class="sub">欠席・遅刻・早退の人はいません</div>'})()}</div>
+    <div class="f"><span class="l">30分ごとの人数（${mem.length}人中）</span><div class="cnt">${cnt}</div></div>
+  </div>
+  ${mine?`<div class="foot"><button class="btn ${e.att[S.me]?'':'pri'}" data-a="attend" data-id="${e.id}">${e.att[S.me]?'自分の出欠・行く時間を修正':'行く時間を入力（出欠）'}</button></div>`:''}`;
+};
+
+V.pollin=()=>{
+  const p=S.polls.find(x=>x.id===ui.cur),a=ui.pa,day=p.dates[ui.pdi]||p.dates[0];
+  const cur=a[day]||[];
+  const n=(m2(p.end)-m2(p.start))/60;
+  let sl='';for(let i=0;i<n;i++){const on=cur.includes(i),t=m2(p.start)+i*60;sl+=`<button class="slot ${on?'on':''}" data-a="slot" data-i="${i}" aria-pressed="${on}"><span>${t2(t)}〜${t2(t+60)}</span><span>${on?'行ける':''}</span></button>`}
+  return `${top(p.group,'日程調整中'+(p.deadline?'・締切 '+fmt(p.deadline):''),p.title,'')}
+  <div class="body">
+    <div class="tr"><span class="l">回答者</span><b>${esc(S.me)}</b></div>
+    <div class="tabs">${p.dates.map((d,i)=>{const k=(a[d]||[]).length;return `<button class="btn ${i===ui.pdi?'on':''}" data-a="pdi" data-i="${i}">${fmt(d)}<small>${k?k+'時間':'未入力'}</small></button>`}).join('')}</div>
+    <div class="row"><span class="sub">${fmt(day)}に行ける時間をタップ</span><span><button class="btn sm" data-a="slotall" data-v="1">全部</button> <button class="btn sm" data-a="slotall" data-v="0">クリア</button></span></div>
+    <div class="slots">${sl}</div>
+  </div>
+  <div class="foot"><button class="btn pri" data-a="psave">${p.dates.length}日分まとめて送信</button></div>`;
+};
+
+V.tally=()=>{
+  const p=S.polls.find(x=>x.id===ui.cur),mem=MEM[p.group],n=(m2(p.end)-m2(p.start))/60;
+  const who=(d,i)=>mem.filter(x=>p.ans[x]&&(p.ans[x][d]||[]).includes(i));
+  const answered=mem.filter(x=>p.ans[x]),un=mem.filter(x=>!p.ans[x]);
+  const runs=[];
+  for(const d of p.dates){let s=-1,best=0;for(let i=0;i<=n;i++){const c=i<n?who(d,i).length:-1;if(s>=0&&c!==best){runs.push({d,a:s,b:i,c:best});s=-1}if(i<n&&c>0&&s<0){s=i;best=c}}}
+  runs.sort((x,y)=>y.c-x.c||(y.b-y.a)-(x.b-x.a));
+  const top3=runs.slice(0,3);
+  const hm=(i)=>t2(m2(p.start)+i*60);
+  if(!ui.tc&&top3[0])ui.tc={d:top3[0].d,a:top3[0].a,b:top3[0].b};
+  if(!ui.tc)ui.tc={d:p.dates[0],a:0,b:1};
+  let grid=`<div></div>${p.dates.map(d=>`<div class="d">${fmt(d)}</div>`).join('')}`;
+  for(let i=0;i<n;i++){grid+=`<div class="h">${hm(i)}</div>`;for(const d of p.dates){const c=who(d,i).length,pc=Math.round(c/mem.length*100),k=d+'|'+i;grid+=`<button class="c${ui.ts===k?' sel':''}" data-a="tsel" data-k="${k}" aria-label="${fmt(d)} ${hm(i)} ${c}人" style="background:color-mix(in srgb,${GC[p.group]} ${pc}%,var(--bg));color:${pc>=55?'#fff':'var(--ink)'}">${c}</button>`}}
+  let detail='<div class="sub">マスをタップすると、来られる人の名前が出ます</div>';
+  if(ui.ts){const[d,i]=ui.ts.split('|');const y=who(d,+i);detail=`<b>${fmt(d)} ${hm(+i)}〜${hm(+i+1)}　${y.length}人</b><div><span>来られる</span><span>${y.map(esc).join('、')||'—'}</span></div><div><span class="warn">来れない</span><span>${mem.filter(x=>p.ans[x]&&!y.includes(x)).map(esc).join('、')||'—'}</span></div><div><span class="sub">未回答</span><span>${un.map(esc).join('、')||'—'}</span></div>`}
+  const tc=ui.tc;
+  return `${top(p.group,'日程調整中・回答 '+answered.length+'/'+mem.length+'人',p.title,un.length?'未回答：'+un.map(esc).join('、'):'全員回答済み')}
+  <div class="body">
+    ${isMem(p.group,S.me)?`<div class="best" style="flex-direction:row;align-items:center;justify-content:space-between;gap:10px"><div><span class="tag">あなた（${esc(S.me)}）</span><div class="mine">${p.ans[S.me]?'回答済み':'<span class="warn">まだ入力していません</span>'}</div></div><button class="btn ${p.ans[S.me]?'':'pri'}" style="flex:none" data-a="pollin" data-id="${p.id}">${p.ans[S.me]?'修正する':'行ける時間を入力'}</button></div>`:''}
+    <div class="best"><span class="tag">人が多い時間</span>${top3.length?top3.map(r=>`<b>${fmt(r.d)} ${hm(r.a)}〜${hm(r.b)}　${r.c}人${r.c===mem.length?'（全員）':''}</b>`).join(''):'<span class="sub">まだ回答がありません</span>'}</div>
+    <div class="heat"><div class="hg" style="grid-template-columns:44px repeat(${p.dates.length},minmax(64px,1fr))">${grid}</div></div>
+    <div class="who">${detail}</div>
+    ${S.leader?`<div class="f"><span class="l">日時を決めて確定（リーダー）</span>
+      <select data-f="tc.d" aria-label="確定する日">${p.dates.map(d=>`<option value="${d}"${d===tc.d?' selected':''}>${fmt(d)}</option>`).join('')}</select>
+      <div class="tr"><select data-f="tc.a" aria-label="開始">${[...Array(n).keys()].map(i=>`<option value="${i}"${i==tc.a?' selected':''}>${hm(i)}</option>`).join('')}</select>〜<select data-f="tc.b" aria-label="終了">${[...Array(n).keys()].map(i=>`<option value="${i+1}"${i+1==tc.b?' selected':''}>${hm(i+1)}</option>`).join('')}</select></div></div>`:'<div class="sub">日時の確定はリーダーが行います</div>'}
+  </div>
+  ${S.leader?`<div class="foot">${ui.err?`<div class="err" role="alert">${esc(ui.err)}</div>`:''}<div class="sub" style="text-align:center">確定すると、カレンダー上で確定の予定に変わります</div><button class="btn pri" data-a="confirm">${fmt(tc.d)} ${hm(+tc.a)}〜${hm(+tc.b)} で確定</button></div>`:''}`;
+};
+
+const A={
+  home:()=>go('cal'),
+  pick:b=>{ui.sel=b.dataset.d;ui.del=null;render()},
+  filter:b=>{ui.filter=b.dataset.g;render()},
+  mon:b=>{const d=new Date(ui.y,ui.m+Number(b.dataset.s),1);ui.y=d.getFullYear();ui.m=d.getMonth();render()},
+  leader:()=>{S.leader=!S.leader;render()},
+  reset:()=>{if(ui.del!=='reset'){ui.del='reset';render();return}const rb=writeBatch(db);S.events.forEach(e=>rb.delete(doc(db,'events',e.id)));S.polls.forEach(p=>rb.delete(doc(db,'polls',p.id)));rb.commit().catch(fail);S.events=[];S.polls=[];go('cal',{toast:'すべての予定を消しました'})},
+  del:b=>{const id=b.dataset.id;if(ui.del!==id){ui.del=id;render();return}S.events=S.events.filter(e=>e.id!==id);deleteDoc(doc(db,'events',id)).catch(fail);go('cal',{toast:'予定を削除しました'})},
+  new:b=>{const d=pd(ui.sel);const g0=S.leader&&ui.filter!=='すべて'?ui.filter:groupOf(S.me);const wt0=(S.wt||{})[g0];ui.cr={mode:(b&&b.dataset.m)||'fixed',bdates:[],times:{},tm:wt0?'week':'same',wtimes:Object.assign({},wt0||{}),group:g0,title:DEFN[g0],date:ui.sel,start:'15:00',end:'18:00',memo:'',dates:[],pstart:'10:00',pend:'20:00',deadline:'',py:d.getFullYear(),pm:d.getMonth()};go('create')},
+  mode:b=>{ui.cr.mode=b.dataset.v;ui.err='';render()},
+  cgroup:b=>{const c=ui.cr;const wt=(S.wt||{})[b.dataset.g];c.wtimes=Object.assign({},wt||{});if(wt)c.tm='week';if(!c.title.trim()||Object.values(DEFN).includes(c.title.trim()))c.title=DEFN[b.dataset.g];c.group=b.dataset.g;render()},
+  tm:b=>{ui.cr.tm=b.dataset.v;render()},
+  wkpick:b=>{const c=ui.cr,key=b.dataset.k,w=+b.dataset.w,n=new Date(c.py,c.pm+1,0).getDate();const ks=[];for(let d=1;d<=n;d++){const k=ds(c.py,c.pm,d);if(pd(k).getDay()===w&&k>=TODAY)ks.push(k)}const all=ks.length&&ks.every(k=>c[key].includes(k));c[key]=all?c[key].filter(k=>!ks.includes(k)):[...new Set([...c[key],...ks])].sort();render()},
+  clrtitle:()=>{ui.cr.title='';render();const i=document.getElementById('ct');if(i)i.focus()},
+  pdate:b=>{const c=ui.cr,k=b.dataset.d,key=b.dataset.k||'dates';c[key]=c[key].includes(k)?c[key].filter(x=>x!==k):[...c[key],k].sort();render()},
+  pmon:b=>{const c=ui.cr,d=new Date(c.py,c.pm+Number(b.dataset.s),1);c.py=d.getFullYear();c.pm=d.getMonth();render()},
+  csave:()=>{
+    const c=ui.cr,title=c.title.trim()||DEFN[c.group];
+    if(c.mode==='bulk'){
+      if(!c.bdates.length){ui.err='日付を1日以上選んでください';return render()}
+      const base={start:c.start,end:c.end};
+      const list=c.bdates.map(d=>{const w=pd(d).getDay();const t=c.tm==='each'?(c.times[d]||c.wtimes[w]||base):c.tm==='week'?(c.wtimes[w]||base):base;return Object.assign({d},t)});
+      if(c.tm==='week'){S.wt=S.wt||{};S.wt[c.group]=Object.assign({},S.wt[c.group]||{},c.wtimes);setDoc(doc(db,'settings','wt'),{[c.group]:S.wt[c.group]},{merge:true}).catch(fail)}
+      const bad=list.find(x=>m2(x.end)<=m2(x.start));
+      if(bad){ui.err=fmt(bad.d)+'の終了時刻が開始時刻より前になっています';return render()}
+      const nb=writeBatch(db);list.forEach(x=>{const ev={id:uid(),group:c.group,title,date:x.d,start:x.start,end:x.end,memo:c.memo.trim(),att:{}};S.events.push(ev);nb.set(doc(db,'events',ev.id),evTo(ev))});nb.commit().catch(fail);
+      const d=pd(list[0].d);save();return go('cal',{sel:list[0].d,y:d.getFullYear(),m:d.getMonth(),toast:list.length+'日分の予定を登録しました'});
+    }
+    if(c.mode==='fixed'){
+      if(!c.date){ui.err='日付を選んでください';return render()}
+      if(m2(c.end)<=m2(c.start)){ui.err='終了時刻は開始時刻より後にしてください';return render()}
+      const ev={id:uid(),group:c.group,title,date:c.date,start:c.start,end:c.end,memo:c.memo.trim(),att:{}};S.events.push(ev);putEv(ev);
+      const d=pd(c.date);save();go('cal',{sel:c.date,y:d.getFullYear(),m:d.getMonth(),toast:'予定を登録しました'});
+    }else{
+      if(!c.dates.length){ui.err='候補日を1日以上選んでください';return render()}
+      if(m2(c.pend)<=m2(c.pstart)){ui.err='時間の範囲を確認してください';return render()}
+      const np={id:uid(),group:c.group,title,dates:c.dates,start:c.pstart,end:c.pend,deadline:c.deadline,ans:{}};S.polls.push(np);putPoll(np);
+      const d=pd(c.dates[0]);save();go('cal',{sel:c.dates[0],y:d.getFullYear(),m:d.getMonth(),toast:'日程調整を作成しました'});
+    }
+  },
+  attend:b=>{const e=S.events.find(x=>x.id===b.dataset.id),r=e.att[S.me];
+    ui.ad=r?{st:r.st,lateOn:!!r.late,late:r.late||t2(m2(e.start)+30),earlyOn:!!r.early,early:r.early||t2(m2(e.end)-30),outs:(r.outs||[]).map(o=>[...o]),memo:r.memo||''}
+      :{st:'参加',lateOn:false,late:t2(m2(e.start)+30),earlyOn:false,early:t2(m2(e.end)-30),outs:[],memo:''};
+    go('attend',{cur:e.id})},
+  st:b=>{ui.ad.st=b.dataset.v;render()},
+  tog:b=>{ui.ad[b.dataset.k]=!ui.ad[b.dataset.k];render()},
+  addout:()=>{const e=S.events.find(x=>x.id===ui.cur),mid=Math.round((m2(e.start)+m2(e.end))/60)*30;ui.ad.outs.push([t2(mid),t2(Math.min(mid+30,m2(e.end)))]);render()},
+  rmout:b=>{ui.ad.outs.splice(+b.dataset.i,1);render()},
+  asave:()=>{
+    const e=S.events.find(x=>x.id===ui.cur),a=ui.ad;
+    const rec=a.st==='欠席'?{st:'欠席',late:'',early:'',outs:[],memo:a.memo.trim()}:{st:'参加',late:a.lateOn?a.late:'',early:a.earlyOn?a.early:'',outs:a.outs.filter(o=>m2(o[1])>m2(o[0])),memo:a.memo.trim()};
+    if(rec.st==='参加'){
+      if(a.outs.some(o=>m2(o[1])<=m2(o[0]))){ui.err='一時退出は「抜ける時刻〜戻る時刻」の順にしてください';return render()}
+      if(!segs(e,rec).length){ui.err='いる時間がありません。遅刻・早退の時刻を確認してください';return render()}
+    }
+    e.att[S.me]=rec;updateDoc(doc(db,'events',e.id),new FieldPath('att',S.me),recTo(rec)).catch(fail);go('status',{toast:'出欠を送信しました'});
+  },
+  status:b=>go('status',{cur:b.dataset.id}),
+  pollin:b=>{const p=S.polls.find(x=>x.id===b.dataset.id);ui.pa=JSON.parse(JSON.stringify(p.ans[S.me]||{}));go('pollin',{cur:p.id,pdi:Math.max(0,p.dates.indexOf(ui.sel))})},
+  pdi:b=>{ui.pdi=+b.dataset.i;render()},
+  slot:b=>{const p=S.polls.find(x=>x.id===ui.cur),d=p.dates[ui.pdi],i=+b.dataset.i,c=ui.pa[d]||[];ui.pa[d]=c.includes(i)?c.filter(x=>x!==i):[...c,i].sort((x,y)=>x-y);render()},
+  slotall:b=>{const p=S.polls.find(x=>x.id===ui.cur),d=p.dates[ui.pdi],n=(m2(p.end)-m2(p.start))/60;ui.pa[d]=b.dataset.v==='1'?[...Array(n).keys()]:[];render()},
+  psave:()=>{const p=S.polls.find(x=>x.id===ui.cur);p.ans[S.me]=ui.pa;updateDoc(doc(db,'polls',p.id),new FieldPath('ans',S.me),ui.pa).catch(fail);go('cal',{toast:'行ける時間を送信しました'})},
+  tally:b=>go('tally',{cur:b.dataset.id,ts:null,tc:null}),
+  tsel:b=>{ui.ts=b.dataset.k;render()},
+  confirm:()=>{
+    const p=S.polls.find(x=>x.id===ui.cur),tc=ui.tc;
+    if(+tc.b<=+tc.a){ui.err='終了は開始より後にしてください';return render()}
+    const st=t2(m2(p.start)+tc.a*60),en=t2(m2(p.start)+tc.b*60);
+    const ev={id:uid(),group:p.group,title:p.title,date:tc.d,start:st,end:en,memo:'',att:{}};S.events.push(ev);
+    S.polls=S.polls.filter(x=>x.id!==p.id);
+    const cb=writeBatch(db);cb.set(doc(db,'events',ev.id),evTo(ev));cb.delete(doc(db,'polls',p.id));cb.commit().catch(fail);
+    const d=pd(tc.d);save();go('cal',{sel:tc.d,y:d.getFullYear(),m:d.getMonth(),toast:'確定しました。カレンダーに予定として表示しています'});
+  }
+};
+
+app.addEventListener('click',ev=>{const b=ev.target.closest('[data-a]');if(!b)return;const f=A[b.dataset.a];if(f){ev.preventDefault();f(b)}});
+const setF=(el)=>{const[o,k]=el.dataset.f.split('.');let v=el.value;if(o==='tc'&&k!=='d')v=Number(v);ui[o][k]=v};
+app.addEventListener('input',ev=>{const el=ev.target;if(el.dataset.f&&el.tagName!=='SELECT')setF(el)});
+app.addEventListener('change',ev=>{const el=ev.target;
+  if(el.hasAttribute('data-me')){S.me=el.value;save();render();return}
+  if(el.hasAttribute('data-f-time')){ui.cr[el.dataset.p]=el.value;render();return}
+  if(el.dataset.wt!==undefined){const c=ui.cr,w=el.dataset.wt,t=Object.assign({start:c.start,end:c.end},c.wtimes[w]);t[el.dataset.p]=el.value;c.wtimes[w]=t;render();return}
+  if(el.dataset.bt){const c=ui.cr,d=el.dataset.bt,t=Object.assign({start:c.start,end:c.end},c.wtimes[pd(d).getDay()],c.times[d]);t[el.dataset.p]=el.value;c.times[d]=t;render();return}
+  if(el.dataset.out!==undefined){ui.ad.outs[+el.dataset.out][+el.dataset.p]=el.value;render();return}
+  if(el.dataset.f){setF(el);if(el.tagName==='SELECT')render()}
+});
+render();
+}
+</script>
+</body>
+</html>
